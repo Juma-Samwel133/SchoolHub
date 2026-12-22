@@ -1,0 +1,454 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shule school manager</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b2545"><link rel="icon" href="icon-192.png">
+<meta name="claude:search" content="A school management app for students, marks, report cards, attendance, fees, timetable and library. Records are saved in the viewer's browser. Green register-style layout with a role preview switcher.">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#17231f;--line:#cbdad4;--board:#0b2545;--sun:#0d6efd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1a16;--card:#17251f;--ink:#e8f1ed;--line:#30463d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1a16;--card:#17251f;--ink:#e8f1ed;--line:#30463d;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{background:var(--board);color:#fff;border-bottom:4px solid var(--sun);padding:12px 16px;display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+nav{display:flex;gap:4px;overflow-x:auto;padding:8px 12px}nav a{color:inherit;text-decoration:none;padding:6px 10px;white-space:nowrap;border-bottom:3px solid transparent}nav a.on{border-color:var(--sun);font-weight:700}
+main{max-width:960px;margin:auto;padding:16px}
+input,select,button{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink);max-width:100%}
+button{cursor:pointer}button.p{background:var(--board);color:#fff;border-color:var(--board)}
+form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:16px}label{display:grid;font-size:14px}
+.w{overflow-x:auto}table{width:100%;border-collapse:collapse;background:var(--card)}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.bar{height:12px;background:var(--sun);border-radius:2px}
+.card,body.auth #m,table{border-radius:14px;box-shadow:0 8px 24px #0b254514}
+.card,body.auth #m{background:var(--card);padding:20px;margin-bottom:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin-bottom:16px}.grid .card{margin:0}
+.big{font-size:2rem;font-weight:700}.hello{background:#19875422;border:1px solid #19875455;border-radius:8px;padding:14px}
+.tb{display:inline-block;border:1px solid #0d6efd;color:#3b8bfd;border-radius:8px;padding:8px 14px;margin:0 8px 8px 0;text-decoration:none;font-size:1rem;font-weight:400}
+header .tb{color:#fff;border-color:#fff8;margin:0}header button{background:#fff;color:#0b2545}
+body.auth main{max-width:460px;padding-top:48px}body.auth form label,body.auth form button{flex:1 1 100%}
+button,input,select{border-radius:8px}h1{color:inherit;margin:.3em 0}
+textarea{font:inherit;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink);width:100%}
+@media(max-width:600px){main{padding:10px}form label{flex:1 1 100%}button,select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=hidden]){min-height:44px}h1{font-size:1.5rem}}
+@media print{header,nav,form,button,#msg{display:none}:root:root:root{--bg:#fff;--card:#fff;--ink:#000;--line:#999}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}tr,img,svg{break-inside:avoid}}
+</style></head><body>
+<header><span><img id="logo" alt="" height="32" hidden> <strong id="sn"></strong></span><span id="who"></span></header><nav id="nav"></nav><main id="m"></main><p id="msg" role="status" style="text-align:center"></p>
+<script>
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fresh={school:{name:'Your school',county:'',year:'2026',term:'Term 1',scale:'80:A,70:B,60:C,50:D,0:E'},marks:{},att:{},log:[]};
+let D;try{D=JSON.parse(localStorage.shule)}catch{}D=D||structuredClone(fresh);
+const T=['Term 1','Term 2','Term 3'];
+// field: name|label|type ; type = text, number, date, @collection, or a/b/c
+const S={
+classes:['Classes','name|Class','stream|Stream','capacity|Capacity|number','teacher|Class teacher|@teachers|1'],
+teachers:['Teachers','name|Name','no|Employee ID','phone|Phone','department|Department||1','dob|Date of birth|date|1','gender|Gender|Female/Male','email|Email|email|1','address|Address||1','qualifications|Qualifications||1','regno|Registration no.||1','employed|Employment date|date|1'],
+subjects:['Subjects','name|Subject','code|Code','department|Department||1','max|Maximum marks|number|1'],
+students:['Students','name|Name','adm|Admission no.','class|Class|@classes','dob|Date of birth|date|1','gender|Gender|Female/Male','nationality|Nationality||1','address|Address||1','admitted|Admission date|date|1','previous|Previous school||1','medical|Medical notes (restricted)||1'],
+guardians:['Guardians','student|Student|@students','name|Name','relation|Relationship','phone|Phone','email|Email|email|1','address|Address||1','occupation|Occupation||1','emergency|Emergency contact|Yes/No'],
+allocations:['Teaching allocations','teacher|Teacher|@teachers','subject|Subject|@subjects','class|Class|@classes','duty|Responsibility||1'],
+records:['Awards and activities','student|Student|@students','type|Type|Award/Activity','detail|Detail','date|Date|date'],
+exams:['Exams','name|Exam','year|Year|number','term|Term|'+T.join('/'),'max|Out of|number','type|Type|CAT/Assignment/Mid-term/End-term/Mock/Final','date|Date|date|1','class|Class (blank for all)|@classes|1'],
+calendar:['Calendar','type|Type|Term/Examination period/Holiday','name|Name','year|Year|number','start|Starts|date','end|Ends|date'],
+timetable:['Timetable','day|Day|Mon/Tue/Wed/Thu/Fri','period|Period|number','class|Class|@classes','subject|Subject|@subjects','teacher|Teacher|@teachers','room|Room'],
+assignments:['Assignments','title|Title','class|Class|@classes','subject|Subject|@subjects','due|Due|date','notes|Instructions or link||1','max|Out of|number|1'],
+fees:['Fee charges','class|Class|@classes','item|Item','amount|KES|number','year|Year|number','term|Term|'+T.join('/'),'category|Category|Tuition/Boarding/Transport/Meals/Activity/Examination/Other','due|Due date|date|1','student|Only for one student (optional)|@students|1'],
+payments:['Payments','student|Student|@students','amount|KES|number','method|Method|Cash/Bank/M-Pesa (recorded manually)/Bursary','ref|Reference||1','date|Date|date'],
+announcements:['Notices','title|Title','body|Message|area','date|Date|date','category|Type|Notice/News/Event/Examination schedule/Emergency','audience|For|Everyone/Parents/Students/Teachers/Staff','class|Class (optional)|@classes|1'],
+lessons:['Lessons','title|Title','class|Class|@classes','subject|Subject|@subjects','topic|Topic||1','notes|Notes|area|1','link|Video, PDF or resource link|url|1'],
+quizzes:['Exam setup','title|Title','class|Class|@classes','subject|Subject|@subjects','minutes|Minutes|number','attempts|Attempts allowed|number','open|Open to students|No/Yes'],
+questions:['Questions','quiz|Exam|@quizzes','type|Type|Multiple choice/True or false/Short answer/Essay','text|Question|area','options|Choices, separated by ;||1','answer|Correct answer (not for essays)||1','marks|Marks|number'],
+routes:['Transport routes','name|Route','vehicle|Vehicle reg.','driver|Driver','phone|Driver phone','stops|Stops||1'],
+riders:['Transport riders','student|Student|@students','route|Route|@routes','stop|Pick-up point'],
+events:['School events','title|Event','date|Date|date','venue|Venue','details|Details|area|1'],
+books:['Books','title|Title','author|Author','isbn|ISBN||1','copies|Copies|number','category|Category||1'],
+loans:['Loans','book|Book|@books','student|Student (or leave blank)|@students|1','teacher|Teacher (or leave blank)|@teachers|1','borrowed|Borrowed|date|1','due|Due|date','returned|Returned|No/Yes','returnedOn|Returned on|date|1'],
+discipline:['Discipline','student|Student|@students','date|Date|date','incident|Incident','action|Action taken','category|Category|Lateness/Uniform/Disruption/Bullying/Property damage/Other','description|Description|area|1','status|Status|Open/Under review/Resolved']};
+for(const k in S)D[k]=D[k]||[];
+D.history=D.history||[];D.docs=D.docs||[];D.photo=D.photo||{};D.cls=D.cls||{};D.status=D.status||{};D.markLog=D.markLog||[];
+const mkey=()=>[pick.exams,pick.subjects,pick.classes].join('|'),state=()=>D.status[mkey()]||'Draft';
+const teaches=()=>{const t=D.teachers.find(t=>(t.email||'').toLowerCase()===me.email)?.id;return me.role=='Administrator'||D.allocations.some(a=>a.teacher===t&&a.subject===pick.subjects&&a.class===pick.classes)};
+const mayMark=()=>{const e=get('exams',pick.exams);return !!e&&(!e.class||e.class===pick.classes)&&teaches()&&['Draft','Returned'].includes(state())};
+function setMark(s,x){const k=[pick.exams,pick.subjects,s].join('|'),old=D.marks[k]??'';if(String(old)===String(x))return;D.cls[pick.exams+'|'+s]=D.cls[pick.exams+'|'+s]||pick.classes;x===''?delete D.marks[k]:D.marks[k]=+x;const line=`${label('students',s)}, ${label('subjects',pick.subjects)}, ${label('exams',pick.exams)}: ${old===''?'none':old} to ${x===''?'none':x}`;D.markLog.unshift(new Date().toLocaleString('en-KE')+', '+me.name+': '+line);D.markLog=D.markLog.slice(0,500);save('changed a mark, '+line)}
+const approved=m=>D.status[[m.e,m.s,D.cls[m.e+'|'+m.st]||get('students',m.st)?.class].join('|')]=='Approved';
+const band=p=>D.school.scale.split(',').map(x=>x.split(':')).sort((a,b)=>b[0]-a[0]).find(x=>p>=+x[0]);
+const per=m=>{const e=get('exams',m.e);return e.year+' '+e.term},mean=a=>avg(a.map(m=>m.p));
+const clsOf=m=>D.cls[m.e+'|'+m.st]||get('students',m.st)?.class;
+const group=(a,f)=>{const o={};for(const m of a)(o[f(m)]=o[f(m)]||[]).push(m);return o};
+const series=(a,f=per)=>Object.entries(group(a,f)).sort((x,y)=>x[0].localeCompare(y[0])).map(([k,v])=>[k,mean(v)]);
+function change(s,name){if(s.length<2)return'';const [k0,a]=s.at(-2),[k1,b]=s.at(-1),d=b-a;return`<p>${esc(name)} ${d>0?'improved by '+d+' percentage points':d<0?'decreased by '+-d+' percentage points':'did not change'} (${a}% in ${esc(k0)}, ${b}% in ${esc(k1)}).</p>`}
+const txt=(x,y,t)=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="9" fill="currentColor">${esc(t)}</text>`;
+const svg=(h,label,body)=>`<svg viewBox="0 0 340 ${h}" style="width:100%;max-width:520px" role="img" aria-label="${esc(label)}">${body}</svg>`;
+function line(p){if(p.length<2)return'<p>A trend needs approved results from two terms.</p>'+bars(p);const x=i=>40+i*260/(p.length-1),y=v=>120-v;return svg(150,p.map(a=>a.join(' ')+'%').join(', '),`<polyline fill="none" stroke="var(--sun)" stroke-width="3" points="${p.map((a,i)=>x(i)+','+y(a[1])).join(' ')}"/>`+p.map((a,i)=>`<circle cx="${x(i)}" cy="${y(a[1])}" r="3" fill="currentColor"/>`+txt(x(i),y(a[1])-7,a[1]+'%')+txt(x(i),140,a[0])).join(''))}
+function radar(p){if(p.length<3)return'';const at=(i,r)=>[170+r*Math.sin(i*2*Math.PI/p.length),110-r*Math.cos(i*2*Math.PI/p.length)],poly=(f,style)=>`<polygon points="${p.map((a,i)=>at(i,f(a)).join()).join(' ')}" ${style}/>`;return svg(220,p.map(a=>a.join(' ')).join(', '),[40,80].map(r=>poly(()=>r,'fill="none" stroke="var(--line)"')).join('')+poly(a=>a[1]*.8,'fill="var(--sun)" fill-opacity=".4" stroke="var(--sun)"')+p.map((a,i)=>txt(...at(i,96),a[0]+' '+a[1]+'%')).join(''))}
+function pie(c){const e=Object.entries(c),n=e.reduce((a,x)=>a+x[1],0),col=['#1f7a5f','#f2b705','#3b82c4','#d9644a','#8b6bb1','#777'];let t=0;return n?`<div style="width:140px;height:140px;border-radius:50%;background:conic-gradient(${e.map(([,v],i)=>`${col[i%6]} ${t/n*360}deg ${(t+=v)/n*360}deg`).join()})"></div>`+e.map(([g,v],i)=>`<div><span style="color:${col[i%6]}">■</span> Grade ${esc(g)}: ${v}</div>`).join(''):''}
+function analytics(){const sel=(k,l,o)=>`<label>${l}<select data-pick="${k}">${o.map(([v,t])=>`<option value="${esc(v)}" ${pick[k]===v?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+ const uniq=a=>[...new Set(a)].map(x=>[x,x]),all=[['','All']],scope=fam()?'Student':pick.scope||'School';
+ let f=sel('year','Year',[...all,...uniq(D.exams.map(e=>e.year))])+sel('term','Term',[...all,...T.map(t=>[t,t])])+sel('subject','Subject',[...all,...D.subjects.map(s=>[s.id,s.name])]);
+ let h=(fam()?'':`<form>${sel('scope','View',[['School','School'],['Class','Class'],['Student','Student']])}</form>`),hist;
+ if(scope=='Student'){h+=chooser('students');hist=scores(m=>m.st===pick.students)}
+ else if(scope=='Class'){h+=chooser('classes');hist=scores(m=>clsOf(m)===pick.classes)}
+ else{f+=sel('grade','Grade',[...all,...uniq(D.classes.map(c=>c.name))])+sel('stream','Class',[...all,...D.classes.map(c=>[c.id,label('classes',c.id)])]);hist=scores(m=>(!pick.grade||get('classes',clsOf(m))?.name===pick.grade)&&(!pick.stream||clsOf(m)===pick.stream))}
+ h+=`<form>${f}</form>`;if(pick.subject)hist=hist.filter(m=>m.s===pick.subject);
+ const ex=m=>get('exams',m.e),upto=hist.filter(m=>pick.year?ex(m).year<pick.year||(ex(m).year==pick.year&&(!pick.term||ex(m).term<=pick.term)):!pick.term||ex(m).term===pick.term);
+ const now=upto.filter(m=>(!pick.year||ex(m).year==pick.year)&&(!pick.term||ex(m).term===pick.term));
+ if(!now.length)return h+'<p>No approved results match. Approve marks first or change the filters.</p>';
+ const studs=Object.entries(group(now,m=>m.st)).map(([id,a])=>({id,a:mean(a)})),subs=Object.entries(group(now,m=>m.s)).map(([id,a])=>[label('subjects',id),mean(a)]).sort((a,b)=>b[1]-a[1]),grades={};
+ for(const x of scope=='Student'?now:studs){const g=grade(x.p??x.a);grades[g]=(grades[g]||0)+1}
+ h+=table(['Students','Average','Highest student average','Lowest student average'],[[studs.length,mean(now)+'%',Math.max(...studs.map(s=>s.a))+'%',Math.min(...studs.map(s=>s.a))+'%']]);
+ const low=subs.filter(s=>s[1]<50).map(s=>s[0]);
+ h+=`<p>Strongest subject: <b>${esc(subs[0][0])}</b>. Weakest: <b>${esc(subs.at(-1)[0])}</b>.${low.length?' Needs improvement (below 50%): '+esc(low.join(', '))+'.':''}</p>`;
+ h+='<h2>Change since the previous period</h2>'+(change(series(upto),'Overall average')+Object.entries(group(upto,m=>m.s)).map(([id,a])=>change(series(a),label('subjects',id))).join('')+change(series(upto,m=>ex(m).year+' full year'),'Year average')||'<p>There is only one period so far.</p>');
+ h+='<h2>Trend</h2>'+line(series(upto))+'<h2>Subjects</h2>'+bars(subs)+radar(subs)+'<h2>Grade distribution</h2>'+pie(grades)+'<h2>By exam type</h2>'+bars(series(now,m=>ex(m).type||'Exam'));
+ const ids=new Set(studs.map(s=>s.id)),att=Object.entries(D.att).map(([k,x])=>[...k.split('|'),x]).filter(([d,id])=>ids.has(id)&&(!pick.year||d.startsWith(pick.year)));
+ h+='<h2>Attendance by month</h2>'+bars([...new Set(att.map(a=>a[0].slice(0,7)))].sort().map(m=>[m,pct(att.filter(a=>a[0].startsWith(m)).map(a=>a[2]))]));
+ if(scope!='Student'){const g=[[],[]];for(const s of studs){const p=pct(att.filter(a=>a[1]===s.id).map(a=>a[2]));if(p!=null)g[p>=90?0:1].push(s.a)}
+  if(g[0].length&&g[1].length)h+=`<p>Students with 90% attendance or more average ${avg(g[0])}%. Those below 90% average ${avg(g[1])}%. This shows a link, not proof of cause.</p>`}
+ if(scope=='School'){h+='<h2>Classes</h2>'+bars(Object.entries(group(now,clsOf)).map(([id,a])=>[label('classes',id),mean(a)]));
+  if(['Administrator','Principal','Deputy Principal'].includes(me.role))h+='<h2>Teacher and class results</h2>'+table(['Teacher','Subject','Class','Average'],D.allocations.map(a=>[a,mean(now.filter(m=>m.s===a.subject&&clsOf(m)===a.class))]).filter(x=>x[1]!=null).map(([a,v])=>[esc(label('teachers',a.teacher)),esc(label('subjects',a.subject)),esc(label('classes',a.class)),v+'%']))}
+ return h}
+D.comments=D.comments||{};
+const DAYS=['Mon','Tue','Wed','Thu','Fri'];
+const lateFine=l=>{const end=l.returned=='Yes'?l.returnedOn||l.due:today();return Math.max(0,Math.round((new Date(end)-new Date(l.due))/864e5))*(+D.school.fine||0)};
+function gridView(){let h='',rows=D.timetable,show;
+ if(fam()){h+=chooser('students');const s=get('students',pick.students);rows=rows.filter(t=>t.class===s?.class);show=t=>[label('subjects',t.subject),label('teachers',t.teacher),t.room]}
+ else{const mode=pick.tm||(me.role=='Teacher'?'teachers':'classes');h+=`<form><label>View by<select data-pick="tm">${[['classes','Class'],['teachers','Teacher'],['school','Whole school']].map(([k,n])=>`<option value="${k}" ${k==mode?'selected':''}>${n}</option>`).join('')}</select></label></form>`;
+  if(mode!='school'){const own=D.teachers.find(t=>(t.email||'').toLowerCase()===me.email);if(mode=='teachers'&&!pick.teachers&&own)pick.teachers=own.id;h+=chooser(mode);rows=rows.filter(t=>t[mode=='classes'?'class':'teacher']===pick[mode])}
+  show=t=>[label('subjects',t.subject),mode!='classes'?label('classes',t.class):'',mode!='teachers'?label('teachers',t.teacher):'',t.room]}
+ const periods=[...new Set(rows.map(t=>+t.period))].sort((a,b)=>a-b),times=String(D.school.periods||'').split(',');
+ return h+(periods.length?table(['Period',...DAYS],periods.map(p=>[p+(times[p-1]?'<br>'+esc(times[p-1].trim()):''),...DAYS.map(d=>rows.filter(t=>t.day==d&&+t.period===p).map(t=>show(t).filter(Boolean).map(esc).join('<br>')).join('<hr>'))])):'<p>No lessons timetabled yet.</p>')}
+function catalogueView(){const q=(pick.book||'').toLowerCase(),own=D.teachers.find(t=>(t.email||'').toLowerCase()===me.email)?.id,loans=D.loans.filter(l=>fam()?me.kids.includes(l.student):own&&l.teacher===own);
+ const books=D.books.filter(b=>[b.title,b.author,b.category,b.isbn].join(' ').toLowerCase().includes(q));
+ return`<form id="bk">${inp('q','Title, author, category or ISBN','text',pick.book||'',0)}<button class="p">Search books</button></form>`+table(['Title','Author','Category','Available'],books.map(b=>[esc(b.title),esc(b.author),esc(b.category),Math.max(0,b.copies-D.loans.filter(l=>l.book===b.id&&l.returned=='No').length)+' of '+esc(b.copies)]))+'<h2>My loans and fines</h2>'+table(['Book','Borrower','Due','Returned','Fine'],loans.map(l=>[esc(label('books',l.book)),esc(label(l.student?'students':'teachers',l.student||l.teacher)),esc(l.due),l.returned,kes(lateFine(l))]))
+ +(['Administrator','Librarian'].includes(me.role)?'<h2>All fines</h2>'+table(['Borrower','Book','Fine'],D.loans.filter(lateFine).map(l=>[esc(label(l.student?'students':'teachers',l.student||l.teacher)),esc(label('books',l.book)),kes(lateFine(l))])):'')}
+function documentsView(){return(D.docs.filter(d=>d.owner=='school').map(d=>`<figure><img src="${esc(d.data)}" alt="${esc(d.name)}" style="max-width:100%"><figcaption>${esc(d.name)}</figcaption></figure>`).join('')||'<p>No school documents yet.</p>')+(me.role=='Administrator'?'<p><label>Upload a PNG or JPEG under 150 KB<input type="file" accept="image/png,image/jpeg" data-up="doc" data-owner="school"></label></p>':'')}
+function searchView(){const q=(pick.find||'').trim().toLowerCase();let h=`<form id="find">${inp('q','Name, admission no., reference or title','text',pick.find||'')}<button class="p">Search</button></form>`;if(!q)return h;
+ for(const k of allowed().filter(k=>S[k]&&k!='questions')){const F=S[k].slice(1).map(x=>x.split('|')).filter(f=>f[0]!='medical');
+  const hits=mine(k).map(x=>[...F.map(([n,,t=''])=>t[0]=='@'?label(t.slice(1),x[n]):x[n]||''),x.no||'']).filter(r=>r.join(' ').toLowerCase().includes(q)).slice(0,10);
+  if(hits.length)h+=`<h2><a href="#${k}" style="color:inherit">${views[k]}</a></h2>`+hits.map(r=>`<p>${esc(r.filter(Boolean).slice(0,4).join(', '))}</p>`).join('')}
+ return h.includes('<h2>')?h:h+'<p>No matches.</p>'}
+document.addEventListener('submit',e=>{const id=e.target.id;if(id!='find'&&id!='bk')return;pick[id=='find'?'find':'book']=new FormData(e.target).get('q');render()});
+D.applications=D.applications||[];
+const GROUPS=[['People & admissions','Student intake, staff and family records.',['students','admissions','guardians','teachers','sprofile','tprofile','promote','records','users']],
+['Teaching & learning','Classes, curriculum, schedules and coursework.',['classes','subjects','allocations','timetable','grid','lessons','assignments','submit','quizzes','questions','quiz']],
+['Academics & reports','Exams, results and performance.',['exams','marks','results','report','analytics','bench','calendar']],
+['Attendance & welfare','Registers and student conduct.',['attendance','attsum','discipline']],
+['Finance','Fees, invoices and payments.',['fees','invoices','payments','receipts','statement','finance']],
+['School life','Communication, transport, library and settings.',['announcements','messages','alerts','events','routes','riders','books','loans','catalogue','documents','search','settings']]];
+function dashboard(old){const staff=!fam(),stat=(t,n)=>`<div class="card">${t}<div class="big">${n}</div></div>`,al=allowed(),d=today(),active=D.classes.filter(c=>inClass(c.id).length),done=active.filter(c=>inClass(c.id).some(s=>D.att[d+'|'+s.id])).length;
+ let h=`<p class="hello">Welcome back, ${esc(me.name)}.</p><small>SCHOOL WORKSPACE</small><h1>${esc(D.school.name)}</h1><p>${esc([D.school.code,D.school.level,D.school.county].filter(Boolean).join(' \u00b7 '))}</p>`;
+ if(staff&&al.includes('students'))h+=`<div class="grid">${stat('Students',D.students.filter(s=>!gone(s)).length)}${stat('Teachers',D.teachers.length)}${stat('Classes',D.classes.length)}${stat('Subjects',D.subjects.length)}</div>`;
+ if(staff&&(al.includes('admissions')||al.includes('attendance')))h+=`<div class="grid">${al.includes('admissions')?stat('Applications to review',D.applications.filter(a=>a.status=='Pending').length+' <a class="tb" href="#admissions">Review admissions</a>'):''}${al.includes('attendance')?stat("Today's attendance registers",done+' / '+active.length+' <a class="tb" href="#attendance">Open register</a>'):''}</div>`;
+ h+='<div class="grid">'+GROUPS.map(([t,s,k])=>{const l=k.filter(x=>al.includes(x));return l.length?`<section class="card"><h2>${t}</h2><p>${s}</p>${l.map(x=>`<a class="tb" href="#${x}">${views[x]}</a>`).join('')}</section>`:''}).join('')+'</div>';
+ if(['Administrator','Principal','Accountant','Parent','Student'].includes(me.role))h+=`<section class="card">${old.replace('<h1>Dashboard</h1>','<h2>Overview</h2>')}</section>`;
+ const s=D.school;return h+`<section class="card"><h2>School profile</h2><div class="grid">${[['Curriculum',s.curriculum],['Registration number',s.regno],['Contact',[s.phone,s.email].filter(Boolean).join(' \u00b7 ')],['Location',[s.subcounty,s.county].filter(Boolean).join(', ')]].map(([k,x])=>`<div><b>${k}</b><br>${esc(x||'Not added')}</div>`).join('')}</div></section>`}
+function applyForm(){if(!D.users.length)return'<h1>Application form</h1><p>A school must be registered first.</p>';return`<h1>Apply for admission</h1><form id="apply">${inp('name','Applicant full name')}${inp('dob','Date of birth','date')}${inp('gender','Gender','Female/Male')}<label>Class applied for<select name="class" required>${opts('classes')}</select></label>${inp('guardian','Guardian name')}${inp('phone','Guardian phone','tel')}${inp('previous','Previous school','text','',0)}<button class="p">Submit application</button></form>`}
+function admissionsView(){const boss=me.role=='Administrator';return table(['Applicant','Class','Guardian','Phone','Status',''],D.applications.map(a=>[esc(a.name),esc(label('classes',a.class)),esc(a.guardian),esc(a.phone),a.status,boss&&a.status=='Pending'?`<button class="p" data-adm="${a.id}" data-ok="1">Accept</button> <button data-adm="${a.id}">Decline</button>`:'']))}
+document.addEventListener('submit',e=>{if(e.target.id!='apply')return;const o=Object.fromEntries(new FormData(e.target));if(D.applications.filter(a=>a.status=='Pending').length>=100)return say('Applications are closed for now.');D.applications.push({...o,id:rand(),status:'Pending'});save();e.target.reset();say('Application received. The school will contact you.')});
+document.addEventListener('click',e=>{const d=e.target.dataset;if(!d.adm||me?.role!='Administrator')return;const a=D.applications.find(a=>a.id===d.adm);if(a.status!='Pending')return;
+ if(d.ok){if(!get('classes',a.class)||full(a.class))return say('That class is missing or full.');let n=D.students.length+1;while(D.students.some(s=>s.adm==='A'+n))n++;const s={id:rand(),name:a.name,adm:'A'+n,class:a.class,dob:a.dob,gender:a.gender,previous:a.previous,admitted:today(),status:'Active'};D.students.push(s);D.guardians.push({id:rand(),student:s.id,name:a.guardian,relation:'Guardian',phone:a.phone,emergency:'Yes'});D.history.push({student:s.id,date:today(),year:D.school.year,from:'',to:a.class,action:'Admitted'})}
+ a.status=d.ok?'Accepted':'Declined';save((d.ok?'accepted':'declined')+' application from '+a.name);render()});
+D.bench=D.bench||[];const MIN=10,norm=x=>String(x||'').trim().toLowerCase();
+function summary(period){const a=scores(m=>per(m)===period),st=Object.entries(group(a,m=>m.st)).map(([id,x])=>({id,a:mean(x)}));if(st.length<MIN)return null;
+ const subjects={};for(const [id,x] of Object.entries(group(a,m=>m.s)))if(new Set(x.map(m=>m.st)).size>=MIN)subjects[norm(label('subjects',id))]=mean(x);
+ const [year,...t]=period.split(' '),term=D.calendar.find(c=>c.type=='Term'&&c.year==year&&norm(c.name)===norm(t.join(' '))),att=Object.entries(D.att).filter(([k])=>{const d=k.split('|')[0];return term?d>=term.start&&d<=term.end:d.startsWith(year)}).map(x=>x[1]);
+ D.school.bid=D.school.bid||rand();
+ return{v:1,id:D.school.bid,county:norm(D.school.county),region:norm(D.school.region),level:D.school.level||'Primary',period,n:st.length,avg:avg(st.map(s=>s.a)),att:pct(att),subjects,bands:[0,40,50,60,80].map((lo,i,b)=>Math.round(st.filter(s=>s.a>=lo&&s.a<(b[i+1]??101)).length/st.length*100))}}
+function benchView(){if(D.school.bench!='Yes')return'<p>Your school has not joined. An administrator can turn on anonymous benchmarking in Settings.</p>';
+ const list=termsList();if(!list.length)return'<p>No results yet.</p>';if(!list.includes(pick.bp))pick.bp=list.at(-1);
+ let h=`<form><label>Term<select data-pick="bp">${list.map(t=>`<option ${t===pick.bp?'selected':''}>${esc(t)}</option>`).join('')}</select></label></form>`;
+ const me_=summary(pick.bp);if(!me_)return h+`<p>At least ${MIN} students need approved results this term, so no individual can be picked out.</p>`;save();
+ const same=D.bench.filter(b=>b.level===me_.level),peers=same.filter(b=>b.period===pick.bp),levels=[['County',b=>me_.county&&b.county===me_.county],['Region',b=>me_.region&&b.region===me_.region],['National',()=>true]].map(([n,f])=>[n,peers.filter(f)]);
+ const mid=a=>a.length>=3?avg(a):null,compare=(title,mine,get)=>`<h2>${esc(title)}</h2>`+bars([['Your school',mine],...levels.map(([n,p])=>[n+' average',mid(p.map(get).filter(x=>x!=null))])]);
+ h+=`<p>Schools shared for this term: ${levels.map(([n,p])=>n+' '+p.length).join(', ')}. An average appears once 3 or more schools are in a group. Figures are reported by the schools and not verified.</p>`+compare('Average performance',me_.avg,b=>b.avg)+compare('Attendance',me_.att,b=>b.att);
+ for(const [k,x] of Object.entries(me_.subjects))h+=compare(k,x,b=>Object.hasOwn(b.subjects,k)?b.subjects[k]:null);
+ const prev=list[list.indexOf(pick.bp)-1],old=prev&&summary(prev);
+ if(old){const d=levels[2][1].map(b=>{const o=same.find(x=>x.id===b.id&&x.period===prev);return o?b.avg-o.avg:null}).filter(x=>x!=null);h+=`<h2>Improvement since ${esc(prev)}</h2><p>Your school: ${me_.avg-old.avg} points. National: ${d.length>=3?avg(d)+' points':'not enough schools'}.</p>`}
+ h+='<h2>Spread of student averages (%)</h2>'+table(['Range','Your school','National'],['0-39','40-49','50-59','60-79','80-100'].map((r,i)=>[r,me_.bands[i],mid(levels[2][1].map(b=>b.bands[i]))??'-']))
+ +`<h2>Share your summary</h2><p>It holds totals and averages only, with no names of students, staff or your school. County and region are included.</p><textarea readonly rows="4" aria-label="Your summary code">${esc(JSON.stringify(me_))}</textarea>`;
+ if(me.role=='Administrator')h+=`<form id="imp"><label style="flex:1 1 100%">Paste another school's summary<textarea name="code" rows="4" required></textarea></label><button class="p">Add school</button></form>`;
+ return h}
+document.addEventListener('submit',e=>{if(e.target.id!='imp'||me.role!='Administrator')return;const score=x=>Number.isFinite(x)&&x>=0&&x<=100;let b;try{b=JSON.parse(new FormData(e.target).get('code'))}catch{}
+ if(!b||b.v!==1||typeof b.id!='string'||typeof b.period!='string'||!(b.n>=MIN)||!score(b.avg)||!(b.att===null||score(b.att))||!b.subjects||typeof b.subjects!='object'||!Object.values(b.subjects).every(score)||!Array.isArray(b.bands)||b.bands.length!=5||!b.bands.every(score))return say('That is not a valid school summary.');
+ if(b.id===D.school.bid)return say('That is your own summary.');
+ const {v,id,county,region,level,period,n,avg:a,att,subjects,bands}=b;D.bench=D.bench.filter(x=>!(x.id===id&&x.period===period));D.bench.push({v,id,county:norm(county),region:norm(region),level,period,n,avg:a,att,subjects,bands});save('added a benchmarking summary');render();say('School added.')});
+D.subs=D.subs||{};D.msgs=D.msgs||[];D.seen=D.seen||{};
+const CATS=['Messages','Notices','Calendar','Results','Assignments','Fees','Attendance'];
+const boss=u=>['Administrator','Principal','Deputy Principal'].includes(u.role);
+const classesOf=u=>{const t=D.teachers.find(t=>(t.email||'').toLowerCase()===u.email)?.id;return t?[...D.allocations.filter(a=>a.teacher===t).map(a=>a.class),...D.classes.filter(c=>c.teacher===t).map(c=>c.id)]:[]};
+const myClasses=()=>classesOf(me);
+function sees(n){const a=n.audience||'Everyone';if(boss(me)||n.by===me.id)return true;if(fam())return(a=='Everyone'||a==me.role+'s')&&(!n.class||kids().some(k=>k.class===n.class));return a=='Everyone'||a=='Staff'||(a=='Teachers'&&me.role=='Teacher')}
+const linked=(t,f)=>t.role=='Teacher'&&['Parent','Student'].includes(f.role)&&D.students.some(s=>f.kids.includes(s.id)&&classesOf(t).includes(s.class));
+const canMsg=u=>u!==me&&!u.off&&(boss(me)||boss(u)||linked(me,u)||linked(u,me));
+function events(){const out=[],add=(cat,key,text,go)=>out.push({cat,key,text,go});
+ for(const m of D.msgs)if(m.to===me.id&&!m.read)add('Messages','m'+m.id,'New message from '+(D.users.find(u=>u.id===m.from)?.name||'a former user'),'messages');
+ for(const n of D.announcements.filter(sees))add('Notices','n'+n.id,(n.category=='Emergency'?'EMERGENCY: ':'')+n.title,'announcements');
+ const soon=new Date(Date.now()+12096e5).toISOString().slice(0,10);for(const c of D.calendar)if(c.start>=today()&&c.start<=soon)add('Calendar','c'+c.id,c.name+' starts '+c.start,'calendar');
+ if(fam())for(const s of kids()){for(const [k,c] of Object.entries(D.comments))if(c.released&&k.endsWith('|'+s.id))add('Results','r'+k,'Report card ready: '+s.name+', '+k.split('|')[0],'report');
+  for(const a of D.assignments.filter(a=>a.class===s.class)){const x=D.subs[a.id+'|'+s.id];add('Assignments','a'+a.id+s.id,'Assignment for '+s.name+': '+a.title,'submit');if(!x&&a.due<today())add('Assignments','x'+a.id+s.id,'Missing work, '+s.name+': '+a.title,'submit');if(x?.status=='Returned')add('Results','w'+a.id+s.id,'Marked work returned: '+a.title,'submit')}
+  for(const i of D.invoices.filter(i=>i.student===s.id))add('Fees',i.no,'Fee invoice '+i.no+' for '+s.name,'invoices');
+  for(const p of valid().filter(p=>p.student===s.id))add('Fees',p.no,'Payment confirmed: '+kes(p.amount)+', receipt '+p.no,'receipts');
+  for(const [k,x] of Object.entries(D.att))if(x=='Absent'&&k.endsWith('|'+s.id))add('Attendance',k,s.name+' was marked absent (not excused) on '+k.split('|')[0],'sprofile')}
+ if(me.role=='Teacher')for(const [k,x] of Object.entries(D.subs)){const a=get('assignments',k.split('|')[0]);if(x.status=='Submitted'&&a&&myClasses().includes(a.class))add('Assignments','s'+k,'Work to mark: '+a.title,'submit')}
+ if(me.role=='Administrator')for(const [k,x] of Object.entries(D.status))if(x=='Submitted')add('Results','q'+k,'Marks waiting for approval: '+label('subjects',k.split('|')[1]),'marks');
+ return out.filter(n=>!(me.mute||[]).includes(n.cat))}
+const unread=()=>events().filter(n=>!(D.seen[me.id]||[]).includes(n.key));
+function alertsView(){const list=events().reverse().sort((a,b)=>b.text.startsWith('EMERGENCY')-a.text.startsWith('EMERGENCY')),fresh=unread().map(n=>n.key);return`<p><button data-seen="1">Mark all as read</button></p>`+(list.map(n=>`<p>${fresh.includes(n.key)?'<b>New</b> ':''}<a href="#${n.go}" style="color:inherit">${esc(n.text)}</a></p>`).join('')||'<p>Nothing to show.</p>')+`<h2>Notify me about</h2><form id="prefs">${CATS.map(c=>`<label><span><input type="checkbox" name="c" value="${c}" ${(me.mute||[]).includes(c)?'':'checked'}> ${c}</span></label>`).join('')}<button class="p">Save preferences</button></form>`}
+function messagesView(){const list=D.users.filter(canMsg);if(!list.length)return'<p>No one to message yet. Teachers appear once their record has the same email as their account and they are allocated to the class.</p>';
+ let h=pickOne('chat','Conversation with',list,u=>{const n=D.msgs.filter(m=>m.from===u.id&&m.to===me.id&&!m.read).length;return u.name+', '+u.role+(n?' ('+n+' new)':'')});const id=pick.chat,thread=D.msgs.filter(m=>(m.from===me.id&&m.to===id)||(m.from===id&&m.to===me.id));
+ let changed=false;for(const m of thread)if(m.to===me.id&&!m.read){m.read=changed=true}if(changed)save();
+ return h+(thread.map(m=>`<p><b>${m.from===me.id?'You':esc(D.users.find(u=>u.id===id).name)}</b>, ${esc(m.at)}<br><span style="white-space:pre-wrap">${esc(m.text)}</span></p>`).join('')||'<p>No messages yet.</p>')+`<form id="msgf"><label style="flex:1 1 100%">Message<textarea name="text" rows="3" maxlength="1000" required></textarea></label><button class="p">Send</button></form>`}
+document.addEventListener('submit',e=>{const f=e.target,fd=new FormData(f);
+ if(f.id=='msgf'){const u=D.users.find(u=>u.id===pick.chat),text=fd.get('text').trim();if(!u||!canMsg(u)||!text)return;D.msgs.push({id:crypto.randomUUID(),from:me.id,to:u.id,text,at:new Date().toLocaleString('en-KE')});save('sent a message to '+u.name);render();say('Sent.')}
+ if(f.id=='prefs'){me.mute=CATS.filter(c=>!fd.getAll('c').includes(c));save('changed notification preferences');render();say('Saved.')}});
+document.addEventListener('click',e=>{if(me&&e.target.dataset.seen){D.seen[me.id]=events().map(n=>n.key);save();render()}});D.attempts=D.attempts||[];
+const web=u=>/^https?:\/\//i.test(u||'')?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`:'';
+const pickOne=(k,l,list,name)=>{if(!list.some(x=>x.id===pick[k]))pick[k]=list[0]?.id;return`<form><label>${l}<select data-pick="${k}">${list.map(x=>`<option value="${x.id}" ${x.id===pick[k]?'selected':''}>${esc(name(x))}</option>`).join('')}</select></label></form>`};
+function workView(){const list=mine('assignments');if(!list.length)return'<p>No assignments yet.</p>';let h=pickOne('as','Assignment',list,a=>a.title+', '+label('classes',a.class));const a=get('assignments',pick.as);
+ h+=`<p>${esc(label('subjects',a.subject))}. Due ${esc(a.due)}${a.max?'. Out of '+esc(a.max):''}.</p><p>${esc(a.notes||'')}</p>`;
+ const show=x=>x?`<p>${esc(x.status)} ${esc(x.at)}${x.late?' (late)':''}</p><p>${esc(x.text)}</p>${web(x.link)}${x.img?`<img src="${esc(x.img)}" alt="Uploaded work" style="max-width:100%">`:''}${x.status=='Returned'?`<p><b>Mark: ${esc(x.mark||'none')}. ${esc(x.comment)}</b></p>`:''}`:'<p>Not submitted.</p>';
+ if(fam())return h+kids().filter(s=>s.class===a.class).map(s=>{const x=D.subs[a.id+'|'+s.id];return`<h2>${esc(s.name)}</h2>`+show(x)+(me.role=='Student'&&x?.status!='Returned'?`<form id="sub"><label style="flex:1 1 100%">Your answer<textarea name="text" rows="5" required>${esc(x?.text||'')}</textarea></label>${inp('link','Link','url',x?.link||'',0)}<label>Photo of your work (under 150 KB)<input type="file" name="file" accept="image/png,image/jpeg"></label><button class="p">Submit work</button></form>`:'')}).join('');
+ return h+inClass(a.class).map(s=>{const x=D.subs[a.id+'|'+s.id];return`<h2>${esc(s.name)}</h2>`+show(x)+(x&&can('assignments')?`<form id="gr"><input type="hidden" name="s" value="${s.id}"><label>Mark<input name="mark" type="number" min="0" step="0.5" ${a.max?`max="${esc(a.max)}"`:''} value="${esc(x.mark||'')}"></label>${inp('comment','Comment','text',x.comment||'',0)}<button class="p">Return to student</button></form>`:'')}).join('')}
+const qsOf=id=>D.questions.filter(q=>q.quiz===id);
+const ends=a=>a.start+get('quizzes',a.quiz).minutes*6e4;
+const running=()=>me?.role=='Student'?D.attempts.find(a=>!a.done&&me.kids.includes(a.student)):null;
+function finish(a){for(const q of qsOf(a.quiz))if(q.type!='Essay')a.score[q.id]=String(a.ans[q.id]||'').trim().toLowerCase()===q.answer.trim().toLowerCase()?+q.marks:0;a.done=true;save('submitted online exam '+label('quizzes',a.quiz))}
+const result=a=>{const q=qsOf(a.quiz),wait=q.filter(x=>a.score[x.id]==null).length;return`${q.reduce((t,x)=>t+(a.score[x.id]||0),0)} of ${q.reduce((t,x)=>t+ +x.marks,0)}${wait?`, ${wait} answer(s) awaiting marking`:''}`};
+function quizView(){const a=running();if(a){const qs=a.order.map(id=>get('questions',id)).filter(Boolean),i=Math.min(pick.q||0,qs.length-1),q=qs[i],val=a.ans[q.id]||'';
+  const choices=q.type=='True or false'?['True','False']:q.type=='Multiple choice'?q.options.split(';').map(x=>x.trim()).filter(Boolean):null;
+  return`<p><b id="tm"></b></p><p>${qs.map((x,n)=>`<button data-q="${n}" ${n==i?'class="p"':''}>${n+1}${a.ans[x.id]?' ✓':''}</button>`).join(' ')}</p><h2>${esc(q.text)} (${esc(q.marks)} marks)</h2>`+(choices?choices.map(c=>`<p><label style="display:block"><span><input type="radio" name="ans" data-ans="${q.id}" value="${esc(c)}" ${c===val?'checked':''}> ${esc(c)}</span></label></p>`).join(''):`<textarea data-ans="${q.id}" rows="${q.type=='Essay'?10:2}" style="width:100%" aria-label="Your answer">${esc(val)}</textarea>`)+`<p>${i?`<button data-q="${i-1}">Previous</button> `:''}${i<qs.length-1?`<button data-q="${i+1}">Next</button> `:''}<button data-finish="1">Submit exam</button></p>`}
+ if(fam()){let h='';for(const s of kids()){h+=`<h2>${esc(s.name)}</h2>`+table(['Exam','Result',''],D.quizzes.filter(z=>z.class===s.class).map(z=>{const t=D.attempts.filter(a=>a.quiz===z.id&&a.student===s.id),can=me.role=='Student'&&z.open=='Yes'&&t.length<+z.attempts&&qsOf(z.id).length;return[esc(z.title),t.map(result).join('<br>')||'Not attempted',can?`<button class="p" data-start="${z.id}">Start (${esc(z.minutes)} min)</button>`:'']}))}return h}
+ if(!D.quizzes.length)return'<p>Create an exam under Exam setup, then add its questions.</p>';
+ let h=pickOne('qz','Exam',D.quizzes,z=>z.title);for(const a of D.attempts.filter(a=>a.quiz===pick.qz)){if(!a.done&&Date.now()>ends(a))finish(a);
+  h+=`<h2>${esc(label('students',a.student))}</h2><p>${a.done?result(a):'In progress'}. Left the exam tab ${a.left} time(s).</p>`;
+  if(a.done&&can('quizzes'))h+=`<form id="mq"><input type="hidden" name="a" value="${a.id}">${qsOf(a.quiz).filter(q=>q.type=='Essay'||q.type=='Short answer').map(q=>`<label style="flex:1 1 100%">${esc(q.text)}<br>Answer: ${esc(a.ans[q.id]||'blank')}<input name="${q.id}" type="number" min="0" max="${esc(q.marks)}" step="0.5" value="${a.score[q.id]??''}"></label>`).join('')}<button class="p">Save marks</button></form>`}
+ return h}
+setInterval(()=>{const a=running();if(!a)return;const s=Math.round((ends(a)-Date.now())/1000);if(s<=0){finish(a);render();say('Time is up. Your exam was submitted.')}else if($('#tm'))$('#tm').textContent='Time left '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000);
+document.addEventListener('input',e=>{const a=running(),id=e.target.dataset.ans;if(a&&id&&Date.now()<=ends(a)){a.ans[id]=e.target.value;save()}});
+document.addEventListener('visibilitychange',()=>{const a=running();if(a&&document.hidden){a.left++;save()}});
+document.addEventListener('click',e=>{const d=e.target.dataset;if(!me)return;
+ if(d.start&&me.role=='Student'&&!running()){const z=get('quizzes',d.start),s=kids().find(s=>s.class===z?.class);if(!s||z.open!='Yes'||D.attempts.filter(a=>a.quiz===z.id&&a.student===s.id).length>=+z.attempts)return;D.attempts.push({id:crypto.randomUUID(),quiz:z.id,student:s.id,start:Date.now(),ans:{},score:{},left:0,order:qsOf(z.id).map(q=>[Math.random(),q.id]).sort().map(x=>x[1])});pick.q=0;save('started online exam '+z.title);render()}
+ if(d.q){pick.q=+d.q;render()}
+ if(d.finish&&running()){if(e.target.textContent!='Confirm submit'){e.target.textContent='Confirm submit';return}finish(running());render();say('Exam submitted.')}});
+document.addEventListener('submit',async e=>{const f=e.target,fd=new FormData(f);
+ if(f.id=='sub'&&me.role=='Student'){const a=get('assignments',pick.as),s=kids().find(s=>s.class===a.class),k=a.id+'|'+s.id,old=D.subs[k],file=fd.get('file');if(old?.status=='Returned')return;let img=old?.img;
+  if(file?.size){if(file.size>15e4)return say('Choose an image under 150 KB.');img=await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(file)})}
+  D.subs[k]={text:fd.get('text'),link:fd.get('link'),img,at:today(),late:today()>a.due,status:'Submitted'};save('submitted '+a.title);render();say('Work submitted.')}
+ if(f.id=='gr'&&can('assignments')){const x=D.subs[pick.as+'|'+fd.get('s')];Object.assign(x,{mark:fd.get('mark'),comment:fd.get('comment'),status:'Returned'});save('returned work to '+label('students',fd.get('s')));render();say('Returned.')}
+ if(f.id=='mq'&&can('quizzes')){const a=D.attempts.find(a=>a.id===fd.get('a'));for(const [k,x] of fd)if(k!='a'&&x!=='')a.score[k]=+x;save('marked online exam for '+label('students',a.student));render();say('Marks saved.')}});
+D.invoices=D.invoices||[];D.seq=D.seq||{r:0,i:0};
+const valid=()=>D.payments.filter(p=>!p.void),num=(k,p)=>p+'-'+String(++D.seq[k]).padStart(5,'0'),stamp=p=>{p.no=num('r','R');p.at=new Date().toLocaleString('en-KE');p.by=me?.name||''};
+for(const p of D.payments)if(!p.no){p.no=num('r','R')}
+const kes=n=>'KES '+Number(n).toLocaleString(),today=()=>new Date().toISOString().slice(0,10),total=i=>i.lines.reduce((a,l)=>a+l.amount,0);
+function invoiceState(s){let money=valid().filter(p=>p.student===s.id).reduce((a,p)=>a+ +p.amount,0);return D.invoices.filter(i=>i.student===s.id).sort((a,b)=>(a.year+a.term).localeCompare(b.year+b.term)).map(i=>{const paid=Math.min(money,total(i));money-=paid;return{...i,paid,owes:total(i)-paid}})}
+const payTo=s=>D.school.paybill?`<p>M-Pesa ${esc(D.school.paytype||'Paybill')}: <b>${esc(D.school.paybill)}</b>${D.school.paytype=='Till'?'':', account number '+esc(s.adm)}. Then give the school your M-Pesa code.</p>`:'';
+const head=t=>`<h2>${esc(D.school.name)}</h2><p>${esc([D.school.address,D.school.county,D.school.phone].filter(Boolean).join(', '))}</p><h3>${t}</h3>`;
+function invoicesView(){let h='';if(can('fees'))h+=`<form id="inv"><label>Class<select name="class">${opts('classes')}</select></label><label>Term<select name="term">${T.map(t=>`<option ${t==D.school.term?'selected':''}>${t}</option>`).join('')}</select></label>${inp('year','Year','number',D.school.year)}<button class="p">Generate invoices</button></form>`;
+ h+=chooser('students');const s=get('students',pick.students);if(!s)return h;const list=invoiceState(s);if(!list.length)return h+'<p>No invoices yet. Add fee charges, then generate.</p>';
+ const i=list.find(x=>x.no===pick.inv)||list.at(-1);pick.inv=i.no;
+ return h+`<form><label>Invoice<select data-pick="inv">${list.map(x=>`<option value="${x.no}" ${x.no===i.no?'selected':''}>${x.no}, ${esc(x.term+' '+x.year)}</option>`).join('')}</select></label></form><article>`+head('Invoice '+i.no)+`<p>${esc(s.name)}, ${esc(s.adm)}<br>${esc(i.term+' '+i.year)}, issued ${i.date}, due ${esc(i.due||'not set')}</p>`+table(['Item','Amount'],i.lines.map(l=>[esc(l.item),kes(l.amount)]))+`<p><b>Total ${kes(total(i))}. Paid ${kes(i.paid)}. Owing ${kes(i.owes)}.</b></p>`+payTo(s)+'</article>'}
+function receiptsView(){const ids=fam()?me.kids:D.students.map(s=>s.id),list=D.payments.filter(p=>ids.includes(p.student)).reverse();if(!list.length)return'<p>No payments recorded yet.</p>';const p=list.find(x=>x.id===pick.rc)||list[0],s=get('students',p.student);pick.rc=p.id;
+ return`<form><label>Receipt<select data-pick="rc">${list.map(x=>`<option value="${x.id}" ${x===p?'selected':''}>${x.no}, ${esc(get('students',x.student)?.name)}</option>`).join('')}</select></label></form><article>`+head('Receipt '+p.no+(p.void?' (REVERSED)':''))+table(['Detail','Value'],[['Student',esc(s.name)],['Admission no.',esc(s.adm)],['Amount',kes(p.amount)],['Method',esc(p.method)],['Reference',esc(p.ref||'None')],['Payment date',esc(p.date)],['Recorded',esc((p.at||'')+' '+(p.by||''))]])+`<p>Current balance: ${kes(balance(s))}</p></article>`}
+function financeView(){const day=(k,l)=>`<label>${l}<input type="date" data-pick="${k}" value="${esc(pick[k]||'')}"></label>`,got=valid().filter(p=>(!pick.from||p.date>=pick.from)&&(!pick.to||p.date<=pick.to)),sum=a=>a.reduce((t,p)=>t+ +p.amount,0),by=f=>Object.entries(group(got,f)).map(([k,a])=>[esc(k),kes(sum(a))]);
+ const owing=D.students.map(s=>({s,b:balance(s),late:invoiceState(s).filter(i=>i.due&&i.due<today()).reduce((a,i)=>a+i.owes,0)})).filter(x=>x.b>0).sort((a,b)=>b.b-a.b),cell=x=>{x=String(x);return'"'+(/^[=+\-@]/.test(x)?"'":'')+x.replace(/"/g,'""')+'"'};
+ const csv=[['Admission','Student','Class','Balance','Overdue'],...owing.map(x=>[x.s.adm,x.s.name,label('classes',x.s.class),x.b,x.late])].map(r=>r.map(cell).join(',')).join('\n');
+ return`<form>${day('from','Payments from')}${day('to','to')}</form><p><b>Collected ${kes(sum(got))}. Outstanding now ${kes(owing.reduce((a,x)=>a+x.b,0))}.</b></p><h2>By method</h2>`+table(['Method','Collected'],by(p=>p.method))+'<h2>By class</h2>'+table(['Class','Collected'],by(p=>label('classes',get('students',p.student)?.class)))+'<h2>Outstanding balances</h2>'+table(['Student','Class','Balance','Overdue'],owing.map(x=>[esc(x.s.name),esc(label('classes',x.s.class)),kes(x.b),kes(x.late)]))+`<p><label>CSV to copy into Excel<textarea readonly rows="5" style="width:100%">${esc(csv)}</textarea></label></p>`}
+const termsList=()=>[...new Set(D.exams.map(e=>e.year+' '+e.term))].sort();
+const termScores=(rt,id)=>scores(m=>m.st===id&&per(m)===rt);
+const subjectMeans=a=>Object.entries(group(a,m=>m.s)).map(([id,x])=>({id,p:mean(x),x}));
+function reportCard(){const list=termsList(),now=D.school.year+' '+D.school.term;if(!list.includes(pick.rt))pick.rt=list.includes(now)?now:list.at(-1);
+ let h=chooser('students')+`<form><label>Term<select data-pick="rt">${list.map(t=>`<option ${t===pick.rt?'selected':''}>${esc(t)}</option>`).join('')}</select></label></form>`;
+ const s=get('students',pick.students),rt=pick.rt;if(!s||!rt)return h+'<p>Add students and exams first.</p>';
+ const c=D.comments[rt+'|'+s.id]||{subj:{}};if(fam()&&!c.released)return h+'<p>The report card for this term has not been released yet.</p>';
+ const m=termScores(rt,s.id);if(!m.length)return h+'<p>No approved marks for this term.</p>';
+ const cl=D.cls[m[0].e+'|'+s.id]||s.class,subs=subjectMeans(m).sort((a,b)=>b.p-a.p),total=id=>avg(subjectMeans(termScores(rt,id)).map(x=>x.p)),mine=total(s.id);
+ const rank=1+D.students.filter(x=>clsOf({e:m[0].e,st:x.id})===cl&&total(x.id)>mine).length;
+ const [year,...tm]=rt.split(' '),term=D.calendar.find(k=>k.type=='Term'&&k.year==year&&k.name.toLowerCase()===tm.join(' ').toLowerCase());
+ const att=Object.entries(D.att).filter(([k])=>{const [d,id]=k.split('|');return id===s.id&&(term?d>=term.start&&d<=term.end:d.startsWith(year))}).map(x=>x[1]);
+ const names=a=>a.map(x=>label('subjects',x.id)).join(', '),strong=subs.slice(0,Math.min(2,Math.ceil(subs.length/2))),weak=subs.slice(strong.length).slice(-2),cm=(t,x)=>`<p><b>${t}:</b> ${esc(x||'Not yet added')}</p>`;
+ h+=`<article><div style="display:flex;gap:16px;justify-content:space-between;border-bottom:4px solid var(--sun)">${D.school.logo?`<img src="${esc(D.school.logo)}" alt="School logo" height="80">`:''}<div style="flex:1"><h2>${esc(D.school.name)}</h2><p>${esc([D.school.address,D.school.county,D.school.phone,D.school.email].filter(Boolean).join(', '))}</p></div>${D.photo[s.id]?`<img src="${esc(D.photo[s.id])}" alt="Student photo" height="90">`:''}</div>
+ <p><b>${esc(s.name)}</b><br>Admission no. ${esc(s.adm)}<br>Class ${esc(label('classes',cl))}<br>${esc(rt)}</p>`
+ +table(['Subject','Marks','Percentage','Grade','Teacher comment'],subs.map(x=>[esc(label('subjects',x.id)),x.x.reduce((a,m)=>a+D.marks[[m.e,m.s,m.st].join('|')],0)+' / '+x.x.reduce((a,m)=>a+ +get('exams',m.e).max,0),x.p,esc(grade(x.p)),esc(c.subj[x.id]||'')]))
+ +`<p><b>Overall average ${mine}%, grade ${esc(grade(mine))}${D.school.position=='No'?'':', position '+rank+' in class'}.</b><br>Attendance: ${att.length?pct(att)+'%':'not recorded'}<br>Strengths: ${esc(names(strong))}<br>To improve: ${esc(names(weak)||'None identified')}</p>`
+ +cm('Recommendations',c.rec||(weak.length?'Give regular extra practice in '+names(weak)+'.':''))+cm('Class teacher',c.cls)+cm('Principal',c.principal)
+ +'<h3>Subject performance</h3>'+bars(subs.map(x=>[label('subjects',x.id),x.p]))+'<h3>Progress by term</h3>'+line(series(scores(x=>x.st===s.id&&per(x)<=rt)))+`<p>Signature and stamp: ______________</p><p>${esc(D.school.footer||'')}</p></article>`;
+ if(fam())return h;
+ const boss=['Administrator','Principal'].includes(me.role),r=commentRights(cl),box=(n,l,x)=>`<label style="flex:1 1 100%">${l}<input name="${n}" maxlength="200" value="${esc(x||'')}"></label>`;
+ if(c.released)return h+(boss?'<button data-rel="0">Withdraw from parents</button>':'<p>Released to parents.</p>');
+ const boxes=subs.filter(x=>r.subject(x.id)).map(x=>box('s_'+x.id,esc(label('subjects',x.id))+' comment',c.subj[x.id])).join('')+(r.cls?box('cls','Class teacher comment',c.cls)+box('rec','Recommendations',c.rec):'')+(boss?box('principal','Principal comment',c.principal):'');
+ if(boxes)h+=`<form id="rc">${boxes}<button class="p">Save comments</button></form>`;
+ return h+(boss?'<button data-rel="1">Release to parents</button> <button data-rel="class">Release for whole class</button>':'')}
+function commentRights(cl){const t=D.teachers.find(t=>(t.email||'').toLowerCase()===me.email)?.id,adm=me.role=='Administrator';return{subject:id=>adm||D.allocations.some(a=>a.teacher===t&&a.subject===id&&a.class===cl),cls:adm||(!!t&&get('classes',cl)?.teacher===t)}}
+const pct=a=>{const n=a.filter(x=>x=='Present'||x=='Late').length;return a.length?Math.round(n/a.length*100):null};
+for(const s of D.students){s.status=s.status||'Active';if(s.guardian){D.guardians.push({id:crypto.randomUUID(),student:s.id,name:s.guardian,relation:'Guardian',phone:s.phone||'',emergency:'Yes'});delete s.guardian;delete s.phone}}
+const gone=s=>['Transferred','Graduated'].includes(s.status);
+const feesOf=s=>D.fees.filter(f=>(s.billed||[]).includes(f.id)||(!gone(s)&&f.class===s.class&&(!f.student||f.student===s.id)&&+f.year>=+(s.since||0)));
+const inClass=c=>D.students.filter(s=>s.class===c&&!gone(s)&&s.status!='Suspended');
+const full=(c,except)=>D.students.filter(s=>s.class===c&&!gone(s)&&s.id!==except).length>=+get('classes',c).capacity;
+function move(s,to,action){s.billed=feesOf(s).map(f=>f.id);D.history.push({student:s.id,date:new Date().toISOString().slice(0,10),year:D.school.year,from:s.class,to,action});if(to!==s.class){s.class=to;s.since=D.school.year}}
+const views={home:'Dashboard',marks:'Marks',attendance:'Attendance',report:'Report card',statement:'Fee statement',settings:'Settings',users:'Users',account:'My account',sprofile:'Student profile',tprofile:'Teacher profile',promote:'Promotions',results:'Class results',attsum:'Attendance summary',analytics:'Analytics',invoices:'Invoices',receipts:'Receipts',finance:'Financial reports',submit:'Assignment work',quiz:'Online exams',messages:'Messages',alerts:'Notifications',grid:'Timetable view',catalogue:'Library catalogue',documents:'School documents',search:'Search',bench:'Benchmarking',admissions:'Admissions'};
+for(const k in S)views[k]=S[k][0];
+D.users=D.users||[];let me=null;
+const family=['home','events','riders','lessons','submit','quiz','invoices','receipts','analytics','calendar','sprofile','report','statement','assignments','timetable','announcements','account'];
+const R={Administrator:Object.keys(views),
+'Principal':Object.keys(views).filter(k=>!['users','settings','marks'].includes(k)),
+'Deputy Principal':['home','analytics','attsum','calendar','sprofile','students','attendance','report','discipline','timetable','announcements','account'],
+Teacher:['home','lessons','submit','quizzes','questions','quiz','analytics','results','attsum','calendar','sprofile','students','marks','attendance','assignments','timetable','report','announcements','discipline','account'],
+Student:family,Parent:family,Accountant:['fees','invoices','payments','receipts','statement','finance','account'],Librarian:['books','loans','account'],'Support Staff':['announcements','account']};
+const W={Principal:['announcements','discipline'],'Deputy Principal':['discipline'],Teacher:['assignments','discipline','lessons','quizzes','questions','announcements','events'],Accountant:['fees','payments'],Librarian:['books','loans']};
+const allowed=()=>[...new Set(['home',...(me.role=='Teacher'?['events']:me.role=='Support Staff'?['events','routes']:[]),...(me.role=='Support Staff'?D.school.support||[]:[]),...R[me.role],'grid','catalogue','search','alerts','messages'])];
+const can=v=>me.role=='Administrator'||(W[me.role]||[]).includes(v);
+const fam=()=>me&&(me.role=='Parent'||me.role=='Student');
+const kids=()=>D.students.filter(s=>me.kids.includes(s.id));
+const mine=v=>v=='announcements'?D[v].filter(sees):v=='riders'&&fam()?D.riders.filter(x=>me.kids.includes(x.student)):fam()&&['assignments','timetable','lessons'].includes(v)?D[v].filter(x=>kids().some(s=>s.class===x.class)):D[v];
+const cur=()=>location.hash.slice(1)||(me?allowed()[0]:'');
+const inp=(n,l,t='text',v='',req=1)=>`<label>${l}${t.includes('/')?`<select name="${n}">${t.split('/').map(o=>`<option ${o==v?'selected':''}>${o}</option>`).join('')}</select>`:`<input name="${n}" type="${t}" value="${esc(v)}" ${req?'required':''} ${t=='password'?'minlength="8"':''}>`}</label>`;
+const SF=[['name','School name'],['code','School code'],['regno','Registration no.'],['county','County'],['subcounty','Sub-county'],['region','Region'],['address','Address'],['phone','Phone','tel'],['email','School email','email'],['website','Website','url',0],['ownership','Ownership','Public/Private'],['level','Level','Primary/Secondary/Mixed'],['curriculum','Curriculum','CBC/8-4-4/IGCSE/IB/Other'],['year','Academic year'],['term','Current term','Term 1/Term 2/Term 3'],['t1','Term 1 starts','date',0],['t2','Term 2 starts','date',0],['t3','Term 3 starts','date',0],['scale','Grade boundaries'],['position','Show class position on report cards','Yes/No'],['paytype','M-Pesa type','Paybill/Till',0],['paybill','M-Pesa Paybill or Till number','text',0],['periods','Period times, separated by commas','text',0],['fine','Library fine per late day (KES)','number',0],['bench','Join anonymous benchmarking','No/Yes',0],['footer','Report card footer','text',0]];
+const schoolFields=()=>SF.map(([n,l,t,q])=>inp(n,l,t,D.school[n]||'',q??1)).join('');
+const save=a=>{if(a)D.log.unshift(new Date().toLocaleString('en-KE')+', '+(me?.name||'System')+': '+a);D.log=D.log.slice(0,200);try{localStorage.shule=JSON.stringify(D)}catch{say('Could not save in this browser.')}};
+const say=t=>$('#msg').textContent=t;
+const get=(c,id)=>D[c].find(x=>x.id===id);
+const label=(c,id)=>{const x=get(c,id);return x?(x.name||x.title)+(x.stream?' '+x.stream:'')+(c=='exams'?', '+x.term+' '+x.year:''):''};
+const opts=(c,sel,l=D[c])=>l.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(label(c,x.id))}</option>`).join('');
+const table=(h,rows)=>rows.length?`<div class="w"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`:'<p>No records yet.</p>';
+const grade=p=>D.school.scale.split(',').map(x=>x.split(':')).sort((a,b)=>b[0]-a[0]).find(x=>p>=+x[0])?.[1]||'';
+const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null;
+// marks key: exam|subject|student
+const scores=f=>Object.entries(D.marks).map(([k,v])=>{const [e,s,st]=k.split('|');return{e,s,st,p:v/get('exams',e).max*100}}).filter(approved).filter(f);
+const bars=a=>a.filter(x=>x[1]!=null).map(([n,v])=>`<div>${esc(n)}: ${v}%<div class="bar" style="width:${v}%"></div></div>`).join('')||'<p>Enter marks to see performance.</p>';
+const balance=s=>feesOf(s).reduce((a,f)=>a+ +f.amount,0)-valid().filter(p=>p.student===s.id).reduce((a,p)=>a+ +p.amount,0);
+let pick={};
+const chooser=(...cs)=>`<form>${cs.map(c=>{const l=c=='students'&&fam()?kids():D[c];if(!l.some(x=>x.id===pick[c]))pick[c]=l[0]?.id;return`<label>${views[c]}<select data-pick="${c}">${opts(c,pick[c],l)}</select></label>`}).join('')}</form>`;
+function render(){
+ $('#sn').textContent='SchoolHub';document.title='SchoolHub';document.body.className=me?'':'auth';$('#logo').hidden=!D.school.logo;if(D.school.logo)$('#logo').src=D.school.logo;
+ if(!me)return authScreen();
+ $('#who').innerHTML=`<a class="tb" href="#home">Dashboard</a> <span>${esc(me.name)}, ${me.role}</span> <a class="tb" href="#account">Profile</a> <button data-out="1">Log out</button>`;
+ const allow=allowed();let v=location.hash.slice(1);if(!allow.includes(v))v=allow[0];const grp=GROUPS.find(g=>g[2].includes(v));$('#nav').innerHTML=(grp?grp[2].filter(k=>allow.includes(k)):[]).map(k=>`<a href="#${k}" class="${k==v?'on':''}">${views[k]}${k=='alerts'&&unread().length?' ('+unread().length+')':''}</a>`).join('');
+ let h=`<h1>${views[v]}</h1>`;
+ if(S[v]){const [,...f]=S[v],F=f.map(x=>x.split('|')),edit=can(v);
+  if(edit)h+=`<form id="add">${F.map(([n,l,t,o])=>(t=t||'text',`<label>${l}${t[0]=='@'?`<select name="${n}" ${o?'':'required'}>${o?'<option value=""></option>':''}${opts(t.slice(1))}</select>`:t=='area'?`<textarea name="${n}" rows="4" ${o?'':'required'}></textarea>`:t.includes('/')?`<select name="${n}">${t.split('/').map(o=>`<option>${o}</option>`).join('')}</select>`:`<input name="${n}" type="${t}" ${t=='number'?'min="1"':''} ${o?'':'required'}>`}</label>`)).join('')}<button class="p">Add</button></form>`;
+  const C=F.slice(0,{students:3,teachers:4}[v]||F.length),st1=v=='students';h+=table([...C.map(x=>x[1]),...(st1?['Status']:v=='payments'?['Receipt','Status']:[]),''],mine(v).map(x=>[...C.map(([n,,t=''])=>esc(t[0]=='@'?label(t.slice(1),x[n]):x[n])),...(st1?[esc(x.status)]:v=='payments'?[esc(x.no),x.void?'Reversed':'Valid']:[]),edit?v=='payments'?(x.void?'':`<button data-rev="${x.id}">Reverse</button>`):`<button data-ed="${x.id}">Edit</button> <button data-del="${x.id}">Delete</button>`:'']));
+ }
+ if(v=='home'&&fam())h+=table(['Child','Class','Fee balance (KES)','Days present'],kids().map(s=>{const a=Object.entries(D.att).filter(([k])=>k.endsWith('|'+s.id));return[esc(s.name),esc(label('classes',s.class)),balance(s).toLocaleString(),a.filter(([,x])=>x=='Present'||x=='Late').length+' of '+a.length]}))+'<h2>Latest notices</h2>'+mine('announcements').slice(-5).reverse().map(n=>`<p><b>${esc(n.title)}</b><br>${esc(n.body)}</p>`).join('');
+ else if(v=='home'){const due=D.students.reduce((a,s)=>a+Math.max(0,balance(s)),0),paid=valid().reduce((a,p)=>a+ +p.amount,0),al=Object.values(D.att);
+  h+=table(['Students','Teachers','Classes','Fees collected','Fees outstanding','Attendance'],[[D.students.length,D.teachers.length,D.classes.length,'KES '+paid.toLocaleString(),'KES '+due.toLocaleString(),al.length?Math.round(al.filter(x=>x=='Present'||x=='Late').length/al.length*100)+'%':'Not recorded']])
+  +'<h2>Subject averages</h2>'+bars(D.subjects.map(s=>[s.name,avg(scores(m=>m.s===s.id).map(m=>m.p))]))+'<h2>Recent activity</h2>'+D.log.slice(0,8).map(esc).join('<br>');}
+ if(v=='marks'){h+=chooser('exams','subjects','classes');const e=get('exams',pick.exams),st=inClass(pick.classes);
+  const open=mayMark(),adm=me.role=='Administrator',btn=(f,t)=>`<button data-flow="${f}">${t}</button> `;
+  h+=`<p>Status: <b>${state()}</b>. ${teaches()?'':'You are not allocated to this subject and class. Your teacher record needs the same email as your account.'} ${e?.class&&e.class!==pick.classes?'This exam is for another class.':''}</p>`;
+  if(open)h+=`<p>Save before submitting. ${btn('Submitted','Submit for approval')}</p><p><label>Or upload a CSV file: admission number, mark<input type="file" accept=".csv" data-csv="1"></label></p>`;
+  if(adm&&state()=='Submitted')h+=btn('Approved','Approve')+btn('Returned','Return to teacher');
+  if(adm&&state()=='Approved')h+=btn('Returned','Reopen');
+  if(adm)h+='<h2>Waiting for approval</h2>'+table(['Exam','Subject','Class'],Object.entries(D.status).filter(([,x])=>x=='Submitted').map(([k])=>{const [a,b,c]=k.split('|');return[esc(label('exams',a)),esc(label('subjects',b)),esc(label('classes',c))]}))+'<h2>Mark changes</h2>'+D.markLog.slice(0,20).map(esc).join('<br>');
+  h+=e&&pick.subjects&&st.length?`<form id="mk">${table(['Student','Mark out of '+esc(e.max)],st.map(s=>[esc(s.name),`<input ${open?'':'disabled'} name="${s.id}" type="number" min="0" max="${esc(e.max)}" step="0.5" value="${D.marks[[e.id,pick.subjects,s.id].join('|')]??''}">`]))}${open?'<button class="p">Save marks</button>':''}</form>`:'<p>Add an exam, a subject and students in a class first.</p>';}
+ if(v=='attendance'){pick.date=pick.date||new Date().toISOString().slice(0,10);h+=(D.calendar.some(c=>c.type=='Holiday'&&pick.date>=c.start&&pick.date<=c.end)?'<p><b>This date falls in a holiday.</b></p>':'')+chooser('classes')+`<form><label>Date<input type="date" data-pick="date" value="${pick.date}"></label></form>`;
+  const st=inClass(pick.classes);h+=table(['Student','Status'],st.map(s=>[esc(s.name),`<select data-att="${s.id}">${['','Present','Absent','Late','Excused'].map(o=>`<option ${D.att[pick.date+'|'+s.id]==o?'selected':''}>${o}</option>`).join('')}</select>`]));}
+ if(v=='report')h+=reportCard();
+ if(v=='statement'){h+=chooser('students');const s=get('students',pick.students);
+  if(s)h+=table(['Charge','KES'],feesOf(s).map(f=>[esc(f.item+', '+f.term+' '+f.year),esc(f.amount)]))+'<h2>Receipts</h2>'+table(['Receipt','Date','Method','Reference','KES'],valid().filter(p=>p.student===s.id).map(p=>[p.no,...[p.date,p.method,p.ref,p.amount].map(esc)]))+`<p><b>Balance: KES ${balance(s).toLocaleString()}</b></p>`;}
+ if(v=='users')h+=`<p>Saving an existing email updates that account and resets its password.</p><form id="user">${inp('name','Full name')}${inp('email','Email','email')}${inp('password','Temporary password','password')}${inp('role','Role',Object.keys(R).join('/'))}<label>Children or own student record (parents, students)<select name="kids" multiple>${opts('students')}</select></label><button class="p">Save account</button></form>`+table(['Name','Email','Role','Status',''],D.users.map(u=>[esc(u.name),esc(u.email),u.role,u.off?'Deactivated':'Active',u===me?'':`<button data-off="${u.id}">${u.off?'Reactivate':'Deactivate'}</button>`]))+`<h2>Support staff can also view</h2><form id="perm">${['students','timetable','attendance','books','loans'].map(k=>`<label><input type="checkbox" name="p" value="${k}" ${(D.school.support||[]).includes(k)?'checked':''}>${views[k]}</label>`).join('')}<button class="p">Save permissions</button></form>`;
+ if(v=='account')h+=`<form id="profile">${inp('name','Full name','text',me.name)}${inp('phone','Phone','tel',me.phone||'',0)}<button class="p">Save profile</button></form><h2>Change password</h2><form id="pw">${inp('old','Current password','password')}${inp('password','New password','password')}<button class="p">Change password</button></form><h2>Two-factor login</h2>`+(me.totp?`<form id="tfoff">${inp('code','Code from your app')}<button>Turn off</button></form>`:`<p>Add this key to an authenticator app (time-based), then enter the code it shows.<br><b>${draft=draft||[...crypto.getRandomValues(new Uint8Array(32))].map(x=>A32[x%32]).join('')}</b></p><form id="tfon">${inp('code','6-digit code')}<button class="p">Turn on</button></form>`);
+ if(v=='settings')h+=`<form id="set">${schoolFields()}<button class="p">Save settings</button></form><label>School logo (under 200 KB)<input type="file" accept="image/png,image/jpeg" data-logo="1"></label><h2>Audit log</h2>${D.log.map(esc).join('<br>')}`;
+ if(v=='sprofile'||v=='tprofile'){const st=v=='sprofile',c=st?'students':'teachers';h+=chooser(c);const p=get(c,pick[c]);
+  if(p){const own=me.role=='Administrator',med=own||me.role=='Principal'||fam(),list=(t,a)=>`<h2>${t}</h2>`+(a.length?a.map(x=>`<p>${esc(x)}</p>`).join(''):'<p>None recorded.</p>');
+   const pic=(src,n)=>`<img src="${esc(src)}" alt="${esc(n)}" style="max-width:160px">`;
+   h+=(D.photo[p.id]?pic(D.photo[p.id],p.name):'')+table(['Detail','Value'],S[c].slice(1).map(x=>x.split('|')).filter(([n])=>n!='medical'||med).map(([n,l,t=''])=>[l,esc(t[0]=='@'?label(t.slice(1),p[n]):p[n])]).concat(st?[['Status',esc(p.status)]]:[]));
+   const al=D.allocations.filter(a=>st?a.class===p.class:a.teacher===p.id);
+   h+=list(st?'Subjects':'Classes and subjects',al.map(a=>label('subjects',a.subject)+', '+label('classes',a.class)+', '+label('teachers',a.teacher)+(a.duty?', '+a.duty:'')));
+   if(st){const att=Object.entries(D.att).filter(([k])=>k.endsWith('|'+p.id));
+    h+=list('Guardians',D.guardians.filter(g=>g.student===p.id).map(g=>[g.name,g.relation,g.phone,g.email,g.emergency=='Yes'?'emergency contact':''].filter(Boolean).join(', ')))
+    +list('Academic history',D.history.filter(x=>x.student===p.id).map(x=>`${x.date}: ${x.action}, ${label('classes',x.from)||'new'} to ${label('classes',x.to)}`))
+    +list('Results',D.exams.map(e=>[e,avg(scores(m=>m.st===p.id&&m.e===e.id).map(m=>m.p))]).filter(x=>x[1]!=null).map(([e,a])=>label('exams',e.id)+': '+a+'%'))
+    +list('Term and year averages',[...new Set(D.exams.flatMap(e=>[e.year+' '+e.term,e.year+' full year']))].map(k=>[k,avg(scores(m=>{const e=get('exams',m.e);return m.st===p.id&&(k==e.year+' '+e.term||k==e.year+' full year')}).map(m=>m.p))]).filter(x=>x[1]!=null).map(([k,a])=>k+': '+a+'%'))
+    +list('Attendance',[`${att.filter(([,x])=>x=='Present'||x=='Late').length} of ${att.length} days present`])
+    +list('Awards and activities',D.records.filter(x=>x.student===p.id).map(x=>`${x.type}: ${x.detail}, ${x.date}`));
+    if(['Administrator','Principal','Deputy Principal'].includes(me.role))h+=list('Discipline',D.discipline.filter(x=>x.student===p.id).map(x=>`${x.date}: ${x.incident}, ${x.action}`))}
+   else h+=list('Timetable',D.timetable.filter(x=>x.teacher===p.id).map(x=>`${x.day} period ${x.period}: ${label('subjects',x.subject)}, ${label('classes',x.class)}, ${x.room}`));
+   if(own||me.role=='Principal')h+='<h2>Documents</h2>'+(D.docs.filter(x=>x.owner===p.id).map(x=>`<figure>${pic(x.data,x.name)}<figcaption>${esc(x.name)}</figcaption></figure>`).join('')||'<p>None uploaded.</p>');
+   if(own)h+=['photo','doc'].map(k=>`<p><label>${k=='photo'?'Profile photo':'Document scan or photo'} (PNG or JPEG under 150 KB)<input type="file" accept="image/png,image/jpeg" data-up="${k}" data-owner="${p.id}"></label></p>`).join('');}}
+ if(v=='promote'){h+=chooser('classes');if(can('students'))h+=`<p>Set the new academic year in Settings before promoting.</p><form id="move"><label>Action<select name="action"><option>Promoted</option><option>Moved</option><option>Suspended</option><option>Reactivated</option><option>Transferred</option><option>Graduated</option></select></label><label>New class (promote or move)<select name="to">${opts('classes')}</select></label>${D.students.filter(s=>s.class===pick.classes).map(s=>`<label><span><input type="checkbox" name="s" value="${s.id}"> ${esc(s.name)} (${esc(s.status)})</span></label>`).join('')}<button class="p">Apply to ticked students</button></form>`;}
+ if(v=='results'){h+='<p>Approved marks only.</p>'+chooser('exams','classes');const rows=D.students.filter(s=>(D.cls[pick.exams+'|'+s.id]||s.class)===pick.classes).map(s=>({s,m:scores(m=>m.st===s.id&&m.e===pick.exams)})).filter(r=>r.m.length).map(r=>({...r,a:avg(r.m.map(x=>x.p))})).sort((a,b)=>b.a-a.a),subs=D.subjects.filter(x=>rows.some(r=>r.m.some(m=>m.s===x.id)));
+  h+=table(['Position','Student',...subs.map(x=>esc(x.name)),'Average','Grade'],rows.map(r=>[1+rows.filter(x=>x.a>r.a).length,esc(r.s.name),...subs.map(x=>{const m=r.m.find(m=>m.s===x.id);return m?Math.round(m.p):'-'}),r.a,esc(grade(r.a))]));
+  if(rows.length)h+=`<p>Class average ${avg(rows.map(r=>r.a))}%. Highest ${rows[0].a}%, lowest ${rows.at(-1).a}%.</p>`}
+ if(v=='attsum'){const terms=D.calendar.filter(c=>c.type=='Term');h+=`<form><label>Period<select data-pick="period"><option value="">All records</option>${terms.map(c=>`<option value="${c.id}" ${pick.period===c.id?'selected':''}>${esc(c.name+' '+c.year)}</option>`).join('')}</select></label></form>`+chooser('classes');
+  const t=get('calendar',pick.period),all=Object.entries(D.att).map(([k,x])=>{const [d,id]=k.split('|');return{d,id,x}}).filter(a=>!t||(a.d>=t.start&&a.d<=t.end)),of=f=>all.filter(f).map(a=>a.x),show=n=>n==null?'Not recorded':n+'%';
+  h+=`<p>School attendance: <b>${show(pct(of(()=>true)))}</b></p>`+table(['Student','Attendance','Absent','Late','Excused'],D.students.filter(s=>s.class===pick.classes).map(s=>{const a=of(a=>a.id===s.id);return[esc(s.name),show(pct(a)),...['Absent','Late','Excused'].map(k=>a.filter(x=>x==k).length)]}))+'<h2>Monthly trend, whole school</h2>'+bars([...new Set(all.map(a=>a.d.slice(0,7)))].sort().map(m=>[m,pct(of(a=>a.d.startsWith(m)))]))}
+ if(v=='analytics')h+=analytics();
+ if(v=='invoices')h+=invoicesView();if(v=='receipts')h+=receiptsView();if(v=='finance')h+=financeView();if(v=='statement'&&get('students',pick.students))h+=payTo(get('students',pick.students));
+ if(v=='submit')h+=workView();if(v=='quiz')h+=quizView();if(v=='lessons'&&fam())h=`<h1>Lessons</h1>`+(mine('lessons').map(l=>`<h2>${esc(l.title)}</h2><p>${esc(label('subjects',l.subject))}${l.topic?', '+esc(l.topic):''}</p><p style="white-space:pre-wrap">${esc(l.notes||'')}</p>${web(l.link)}`).join('')||'<p>No lessons yet.</p>');
+ if(v=='messages')h+=messagesView();if(v=='alerts')h+=alertsView();if(v=='announcements'&&fam())h='<h1>Notices</h1>'+(mine(v).slice().reverse().map(n=>`<h2>${esc(n.title)}</h2><p>${esc(n.date)}, ${esc(n.category||'Notice')}</p><p style="white-space:pre-wrap">${esc(n.body)}</p>`).join('')||'<p>No notices yet.</p>');
+ if(v=='grid')h+=gridView();if(v=='catalogue')h+=catalogueView();if(v=='documents')h+=documentsView();if(v=='search')h+=searchView();
+ if(v=='bench')h+=benchView();
+ if(v=='admissions')h+=admissionsView();if(v=='home')h=dashboard(h);
+ $('#m').innerHTML=h;
+}
+let editing;
+document.addEventListener('submit',e=>{e.preventDefault();say('');const f=e.target,o=Object.fromEntries(new FormData(f)),v=cur();
+ if(f.id=='add'&&can(v)){
+  if(v=='students'&&D.students.some(s=>s.adm===o.adm&&s.id!==editing))return say('That admission number is already used.');
+  if(v=='payments'){o.ref=o.ref.trim().toUpperCase();if(!(+o.amount>0))return say('Enter an amount above zero.');if(o.method.startsWith('M-Pesa')&&!/^[A-Z0-9]{10}$/.test(o.ref))return say('Enter the 10-character M-Pesa code.');if(o.method!='Cash'&&!o.ref)return say('Enter a reference.');if(o.ref&&o.method!='Cash'&&valid().some(p=>p.ref===o.ref&&p.method===o.method))return say('That reference has already been recorded.');editing=null}
+  if(v=='questions'&&o.type=='Multiple choice'&&!o.options.split(';').map(x=>x.trim()).includes(o.answer.trim()))return say('The correct answer must match one of the choices.');
+  if(v=='questions'&&o.type!='Essay'&&!o.answer.trim())return say('Enter the correct answer.');
+  if(v=='announcements'&&me.role=='Teacher'&&(!myClasses().includes(o.class)||(editing&&get(v,editing).by!==me.id)))return say('Choose a class you teach. You can only edit your own notices.');
+  if(v=='loans'&&!o.student===!o.teacher)return say('Choose one borrower: a student or a teacher.');
+  if(v=='loans'&&o.returned=='Yes'&&!o.returnedOn)o.returnedOn=today();
+  if(v=='discipline'&&!editing)o.staff=me.name;
+  if(v=='timetable'){const c=D.timetable.find(t=>t.id!==editing&&t.day==o.day&&t.period==o.period&&(t.teacher==o.teacher||t.class==o.class||t.room.toLowerCase()==o.room.toLowerCase()));if(c)return say('Clash: that teacher, class or room is already booked then.');}
+  if(v=='loans'&&o.returned=='No'&&D.loans.filter(l=>l.id!==editing&&l.book===o.book&&l.returned=='No').length>=+get('books',o.book).copies)return say('All copies of that book are out.');
+  const st=v=='students',was=editing&&get(v,editing);
+  if(st&&was?.class!==o.class&&full(o.class,editing))return say('That class is full.');
+  if(st&&was&&was.class!==o.class)move(was,o.class,'Moved');
+  if(was)Object.assign(was,o);else{const x={id:crypto.randomUUID(),...o};if(st){x.status='Active';D.history.push({student:x.id,date:o.admitted||new Date().toISOString().slice(0,10),year:D.school.year,from:'',to:o.class,action:'Admitted'})}if(v=='payments')stamp(x);if(v=='announcements')x.by=me.id;D[v].push(x)}save((editing?'edited ':'added to ')+views[v]);editing=null;}
+ else if(f.id=='mk'&&mayMark()){for(const [s,x] of Object.entries(o))setMark(s,x)}
+ else if(f.id=='set'){Object.assign(D.school,o);save('changed settings')}else return;
+ render();say('Saved.')});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.dataset.logo){const file=t.files[0];if(!file||file.size>2e5)return say('Choose an image under 200 KB.');const rd=new FileReader();rd.onload=()=>{D.school.logo=rd.result;save('changed the logo');render()};rd.readAsDataURL(file)}
+ else if(t.dataset.pick){pick[t.dataset.pick]=t.value;render()}
+ else if(t.dataset.att){D.att[pick.date+'|'+t.dataset.att]=t.value;if(!t.value)delete D.att[pick.date+'|'+t.dataset.att];save('attendance for '+label('students',t.dataset.att));say('Saved.')}});
+document.addEventListener('click',e=>{const b=e.target,v=cur();
+ if(b.dataset.rev&&can('payments')){if(b.textContent!='Confirm reversal'){b.textContent='Confirm reversal';return}const p=get('payments',b.dataset.rev);p.void=true;save('reversed receipt '+p.no+' of '+kes(p.amount));render()}
+ if(b.dataset.rel&&['Administrator','Principal'].includes(me.role)){const on=b.dataset.rel!='0',rt=pick.rt,first=termScores(rt,pick.students)[0],cl=first&&clsOf(first);const ids=b.dataset.rel=='class'?D.students.filter(s=>termScores(rt,s.id).some(m=>clsOf(m)===cl)).map(s=>s.id):[pick.students];for(const id of ids){const k=rt+'|'+id;D.comments[k]=D.comments[k]||{subj:{}};D.comments[k].released=on}save((on?'released ':'withdrew ')+ids.length+' report card(s), '+rt);render();say(on?'Released '+ids.length+' report card(s).':'Withdrawn.')}
+ if(b.dataset.flow){const to=b.dataset.flow,ok=to=='Submitted'?mayMark():me.role=='Administrator'&&(state()=='Submitted'||state()=='Approved');if(!ok)return;D.status[mkey()]=to;save('marks '+to.toLowerCase()+' for '+label('subjects',pick.subjects)+', '+label('classes',pick.classes));render();say('Marks '+to.toLowerCase()+'.')}
+ if(b.dataset.out){logout('logged out')}
+ if(b.dataset.mode){mode=b.dataset.mode;say('');render()}
+ if(b.dataset.off){const u=D.users.find(x=>x.id===b.dataset.off);u.off=!u.off;save((u.off?'deactivated ':'reactivated ')+u.email);render()}
+ if(b.dataset.ed){editing=b.dataset.ed;const x=get(v,editing),f=$('#add');for(const el of f.elements)if(el.name)el.value=x[el.name]??'';f.querySelector('button').textContent='Save changes';f.scrollIntoView()}
+ if(b.dataset.del){if(v=='announcements'&&me.role=='Teacher'&&get(v,b.dataset.del)?.by!==me.id)return say('Only the author can delete this.');const id=b.dataset.del,used=Object.keys(S).some(c=>D[c].some(x=>Object.values(x).includes(id)&&x.id!==id))||Object.keys({...D.marks,...D.att}).some(k=>k.split('|').includes(id));
+  if(used)return say('This record is used elsewhere, so it is kept for history.');
+  if(b.textContent!='Confirm delete'){b.textContent='Confirm delete';return}
+  D[v]=D[v].filter(x=>x.id!==id);save('deleted from '+views[v]);render()}});
+addEventListener('hashchange',()=>{editing=null;say('');render()});
+let mode='login',draft='',tries=0,lock=0,idle;
+const A32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',enc=s=>new TextEncoder().encode(s),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),rand=()=>hex(crypto.getRandomValues(new Uint8Array(8)));
+async function hash(p,salt){const k=await crypto.subtle.importKey('raw',enc(p),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc(salt),iterations:150000,hash:'SHA-256'},k,256))}
+async function totpOk(secret,code){const bits=[...secret].map(c=>A32.indexOf(c).toString(2).padStart(5,'0')).join(''),k=await crypto.subtle.importKey('raw',new Uint8Array(bits.match(/.{8}/g).map(b=>parseInt(b,2))),{name:'HMAC',hash:'SHA-1'},false,['sign']);
+ for(const d of[0,-1,1]){const m=new Uint8Array(8);new DataView(m.buffer).setUint32(4,Math.floor(Date.now()/30000)+d);const h=new Uint8Array(await crypto.subtle.sign('HMAC',k,m));if(String((new DataView(h.buffer).getUint32(h[19]&15)&0x7fffffff)%1e6).padStart(6,'0')===code)return true}return false}
+async function setPassword(u,p){u.salt=rand();u.hash=await hash(p,u.salt);u.rec=rand();const code=u.rec;u.rec=await hash(code,u.salt);return code}
+function authScreen(){$('#nav').innerHTML='';const first=!D.users.length;$('#who').innerHTML='<button data-mode="login">Login</button> <button data-mode="register">Register</button>';
+ $('#m').innerHTML=mode=='apply'?applyForm():mode=='register'&&!first?'<h1>Register</h1><p>This school is already registered. Ask your administrator for an account.</p>':mode=='register'?`<h1>Register your school</h1><form id="setup">${schoolFields()}${inp('admin','Administrator name')}${inp('login','Administrator email','email')}${inp('password','Password','password')}<button class="p">Register school</button></form>`
+ :mode=='login'?`<h1>Welcome back</h1><form id="login">${inp('email','Email','email')}${inp('password','Password','password')}${inp('code','Two-factor code, if on','text','',0)}<button class="p">Log in</button></form><button data-mode="forgot">Forgot your password?</button><p>Register a school? <button data-mode="register">Start school onboarding</button></p><p>Applying for admission? <button data-mode="apply">Application form</button></p>`
+ :`<h1>Reset password</h1><form id="forgot">${inp('email','Email','email')}${inp('rec','Recovery code')}${inp('password','New password','password')}<button class="p">Reset password</button></form><button data-mode="login">Back to log in</button>`;}
+function enter(u){me=u;sessionStorage.shuleUser=u.id;touch();history.replaceState(null,'',location.pathname);render()}
+function logout(why){if(!me)return;save(why);me=null;mode='login';draft='';pick={};editing=null;delete sessionStorage.shuleUser;render()}
+function touch(){clearTimeout(idle);idle=setTimeout(()=>logout('was logged out after 15 idle minutes'),9e5)}
+['click','keydown'].forEach(n=>addEventListener(n,touch));
+document.addEventListener('submit',async e=>{const f=e.target,fd=new FormData(f),o=Object.fromEntries(fd),find=m=>D.users.find(u=>u.email===String(m).toLowerCase());
+ if(f.id=='setup'){const {admin,login,password,...school}=o;Object.assign(D.school,school);const u={id:rand(),name:admin,email:login.toLowerCase(),role:'Administrator',kids:[]},code=await setPassword(u,password);D.users.push(u);enter(u);save('registered the school');say('Your recovery code is '+code+'. Write it down, it is shown only once.')}
+ else if(f.id=='login'||f.id=='forgot'){if(Date.now()<lock)return say('Too many attempts. Wait one minute.');const u=find(o.email);
+  const ok=u&&!u.off&&(f.id=='login'?await hash(o.password,u.salt)===u.hash&&(!u.totp||await totpOk(u.totp,o.code)):await hash(o.rec.trim(),u.salt)===u.rec);
+  if(!ok){if(++tries>=5){lock=Date.now()+6e4;tries=0}return say('Those details do not match an active account.')}tries=0;
+  if(f.id=='login'){enter(u);save('logged in')}else{const code=await setPassword(u,o.password);save('password reset for '+u.email);mode='login';render();say('Password changed. New recovery code: '+code)}}
+ else if(f.id=='user'){let u=find(o.email);if(u===me)return say('Use My account to change your own details.');if(!u){u={id:rand(),email:o.email.toLowerCase()};D.users.push(u)}Object.assign(u,{name:o.name,role:o.role,kids:fd.getAll('kids')});const code=await setPassword(u,o.password);save('saved account '+u.email+' as '+u.role);render();say('Recovery code for '+u.name+': '+code+'. Shown only once.')}
+ else if(f.id=='perm'){D.school.support=fd.getAll('p');save('changed support staff permissions');say('Saved.')}
+ else if(f.id=='profile'){Object.assign(me,o);save('updated their profile');render();say('Saved.')}
+ else if(f.id=='pw'){if(await hash(o.old,me.salt)!==me.hash)return say('Current password is wrong.');const code=await setPassword(me,o.password);save('changed their password');render();say('Password changed. New recovery code: '+code)}
+ else if(f.id=='tfon'||f.id=='tfoff'){if(!await totpOk(f.id=='tfon'?draft:me.totp,o.code))return say('That code is not correct.');if(f.id=='tfon')me.totp=draft;else delete me.totp;draft='';save('changed two-factor login');render();say('Saved.')}});
+document.addEventListener('submit',e=>{const f=e.target;if(f.id!='move'||!can('students'))return;const fd=new FormData(f),action=fd.get('action'),list=fd.getAll('s').map(id=>get('students',id)),moving=action=='Promoted'||action=='Moved',to=fd.get('to');
+ if(!list.length)return say('Tick at least one student.');
+ if(moving&&list.some(s=>gone(s)||s.class===to))return say('Choose a different class and only current students.');
+ if(moving&&inClass(to).length+list.length>+get('classes',to).capacity)return say('That class does not have enough space.');
+ for(const s of list){move(s,moving?to:s.class,action);if(!moving)s.status=action=='Reactivated'?'Active':action}
+ save(action+' '+list.length+' student(s)');render();say('Saved.')});
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset.up||me.role!='Administrator')return;const file=t.files[0];if(!file||file.size>15e4)return say('Choose an image under 150 KB.');const rd=new FileReader();rd.onload=()=>{if(t.dataset.up=='photo')D.photo[t.dataset.owner]=rd.result;else D.docs.push({owner:t.dataset.owner,name:file.name,data:rd.result});save('uploaded a '+t.dataset.up);render()};rd.readAsDataURL(file)});
+document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset.csv||!t.files[0]||!mayMark())return;const max=+get('exams',pick.exams).max;let n=0,bad=0;for(const line of (await t.files[0].text()).split(/\r?\n/)){if(!line.trim())continue;const [adm,x]=line.split(',').map(c=>c.trim().replace(/^"|"$/g,'')),s=inClass(pick.classes).find(s=>s.adm===adm);if(!s||!x||!(+x>=0&&+x<=max)){bad++;continue}setMark(s.id,+x);n++}render();say(n+' marks imported, '+bad+' lines skipped.')});
+document.addEventListener('submit',e=>{if(e.target.id!='rc')return;const k=pick.rt+'|'+pick.students,c=D.comments[k]||{subj:{}},first=termScores(pick.rt,pick.students)[0];if(c.released||!first||fam())return;const r=commentRights(clsOf(first));
+ for(const [n,x] of new FormData(e.target)){if(n.startsWith('s_')){if(r.subject(n.slice(2)))c.subj[n.slice(2)]=x}else if(n=='principal'?['Administrator','Principal'].includes(me.role):r.cls)c[n]=x}
+ D.comments[k]=c;save('saved report comments for '+label('students',pick.students));render();say('Comments saved.')});
+document.addEventListener('submit',e=>{if(e.target.id!='inv'||!can('fees'))return;const o=Object.fromEntries(new FormData(e.target));let n=0;for(const s of D.students.filter(s=>s.class===o.class&&!gone(s))){const f=feesOf(s).filter(f=>f.class===o.class&&f.term===o.term&&+f.year===+o.year);if(!f.length)continue;let i=D.invoices.find(i=>i.student===s.id&&i.term===o.term&&+i.year===+o.year);if(!i){i={no:num('i','INV'),student:s.id,year:o.year,term:o.term,date:today()};D.invoices.push(i)}i.lines=f.map(f=>({item:f.item,amount:+f.amount}));i.due=f.map(f=>f.due).filter(Boolean).sort()[0]||'';n++}save('generated '+n+' invoice(s), '+o.term+' '+o.year);render();say(n+' invoice(s) generated.')});
+me=D.users.find(u=>u.id===sessionStorage.shuleUser&&!u.off)||null;if(me)touch();render();
+</script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script></body></html>
